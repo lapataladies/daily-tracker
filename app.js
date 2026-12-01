@@ -1,7 +1,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 // PASTE YOUR 6 FIREBASE CONFIG LINES HERE:
@@ -36,7 +37,7 @@ const OFFSET_LABELS = {
   1440: "1d before"
 };
 
-// Date Helpers (local timezone safe)
+// Local-timezone safe date helpers
 function toDateStr(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -90,7 +91,6 @@ document.getElementById("themeBtn").onclick = () => {
 
 // Check if an item occurs on a target YYYY-MM-DD date
 function occursOnDate(item, targetStr) {
-  // Backward compatibility for v1 items that only had `day` (e.g., "Monday")
   if (!item.date && item.day) {
     const targetDayName = DAYS_FULL[parseDateStr(targetStr).getDay()];
     return item.day === targetDayName;
@@ -108,23 +108,75 @@ function occursOnDate(item, targetStr) {
     const dow = target.getDay();
     return dow >= 1 && dow <= 5;
   }
-  if (repeat === "weekly") {
-    return start.getDay() === target.getDay();
-  }
-  if (repeat === "monthly") {
-    return start.getDate() === target.getDate();
-  }
+  if (repeat === "weekly") return start.getDay() === target.getDay();
+  if (repeat === "monthly") return start.getDate() === target.getDate();
   return false;
 }
 
 function isCompletedOnDate(item, dateStr) {
-  if ((item.repeat || "none") === "none") {
-    return Boolean(item.done);
-  }
+  if ((item.repeat || "none") === "none") return Boolean(item.done);
   return Array.isArray(item.completedDates) && item.completedDates.includes(dateStr);
 }
 
-// Cloud Sync Setup
+// Export item as native .ics calendar alarm for phone lock-screen reminders
+function exportNativeAlarm(item, dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const [hh, mm] = (item.time || "09:00").split(":").map(Number);
+  const start = new Date(y, m - 1, d, hh, mm, 0);
+  const end = new Date(start.getTime() + 30 * 60000);
+
+  const fmtICS = (dt) =>
+    dt.getFullYear() +
+    String(dt.getMonth() + 1).padStart(2, "0") +
+    String(dt.getDate()).padStart(2, "0") + "T" +
+    String(dt.getHours()).padStart(2, "0") +
+    String(dt.getMinutes()).padStart(2, "0") + "00";
+
+  const rruleMap = {
+    daily: "RRULE:FREQ=DAILY",
+    weekdays: "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+    weekly: "RRULE:FREQ=WEEKLY",
+    monthly: "RRULE:FREQ=MONTHLY"
+  };
+
+  const alarms = (item.reminders && item.reminders.length > 0 ? item.reminders : [{ offset: 0 }])
+    .map((r) => [
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      `DESCRIPTION:${item.title}`,
+      `TRIGGER:-PT${Number(r.offset) || 0}M`,
+      "END:VALARM"
+    ].join("\r\n"))
+    .join("\r\n");
+
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//DailyTracker//LocalAlarm//EN",
+    "BEGIN:VEVENT",
+    `UID:${item.id}@dailytracker.local`,
+    `DTSTAMP:${fmtICS(new Date())}`,
+    `DTSTART:${fmtICS(start)}`,
+    `DTEND:${fmtICS(end)}`,
+    `SUMMARY:[${item.category}] ${item.title}`,
+    item.repeat && rruleMap[item.repeat] ? rruleMap[item.repeat] : null,
+    alarms,
+    "END:VEVENT",
+    "END:VCALENDAR"
+  ].filter(Boolean).join("\r\n");
+
+  const blob = new Blob([lines], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${item.title.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 30) || "reminder"}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Cloud Sync Setup with Offline Persistence
 const syncPill = document.getElementById("syncPill");
 const syncKeyField = document.getElementById("syncKeyField");
 
@@ -138,7 +190,13 @@ async function initCloud() {
   try {
     const app = initializeApp(FIREBASE_CONFIG);
     await signInAnonymously(getAuth(app));
-    db = getFirestore(app);
+    try {
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+      });
+    } catch {
+      db = getFirestore(app);
+    }
 
     let key = sanitizeSyncKey(localStorage.getItem("tracker_sync_key"));
     if (!key) {
@@ -147,7 +205,7 @@ async function initCloud() {
     }
     syncKeyField.value = key;
     bindWorkspace(key);
-  } catch {
+  } catch (err) {
     syncPill.textContent = "Offline Mode";
     renderAll();
   }
@@ -165,46 +223,61 @@ function bindWorkspace(syncKey) {
     syncPill.textContent = "● Cloud Synced";
     syncPill.classList.add("synced");
     renderAll();
-  }, () => {
-    syncPill.textContent = "Sync Error";
+  }, (err) => {
+    syncPill.textContent = `Sync Blocked (${err.code || "rules"})`;
     syncPill.classList.remove("synced");
+    renderAll();
   });
 }
 
-// CRUD Operations
+// Optimistic CRUD Operations (updates screen immediately, then syncs to cloud)
 async function saveItem(item) {
+  const idx = items.findIndex((x) => x.id === item.id);
+  if (idx >= 0) items[idx] = item;
+  else items.push(item);
+  localStorage.setItem("gcal_tracker_v2", JSON.stringify(items));
+  renderAll();
+
   const key = sanitizeSyncKey(syncKeyField.value);
   if (db && key.length >= 8) {
-    await setDoc(doc(db, "workspaces", key, "items", item.id), item);
-  } else {
-    const idx = items.findIndex((x) => x.id === item.id);
-    if (idx >= 0) items[idx] = item;
-    else items.push(item);
-    localStorage.setItem("gcal_tracker_v2", JSON.stringify(items));
-    renderAll();
+    try {
+      await setDoc(doc(db, "workspaces", key, "items", item.id), item);
+    } catch (err) {
+      syncPill.textContent = `Save Sync Failed: ${err.code || "Update Rules"}`;
+      syncPill.classList.remove("synced");
+    }
   }
 }
 
 async function patchItem(id, updates) {
+  const found = items.find((x) => x.id === id);
+  if (found) Object.assign(found, updates);
+  localStorage.setItem("gcal_tracker_v2", JSON.stringify(items));
+  renderAll();
+
   const key = sanitizeSyncKey(syncKeyField.value);
   if (db && key.length >= 8) {
-    await updateDoc(doc(db, "workspaces", key, "items", id), updates);
-  } else {
-    const found = items.find((x) => x.id === id);
-    if (found) Object.assign(found, updates);
-    localStorage.setItem("gcal_tracker_v2", JSON.stringify(items));
-    renderAll();
+    try {
+      await updateDoc(doc(db, "workspaces", key, "items", id), updates);
+    } catch (err) {
+      syncPill.textContent = `Update Sync Failed: ${err.code || "Update Rules"}`;
+      syncPill.classList.remove("synced");
+    }
   }
 }
 
 async function removeItem(id) {
+  items = items.filter((x) => x.id !== id);
+  localStorage.setItem("gcal_tracker_v2", JSON.stringify(items));
+  renderAll();
+
   const key = sanitizeSyncKey(syncKeyField.value);
   if (db && key.length >= 8) {
-    await deleteDoc(doc(db, "workspaces", key, "items", id));
-  } else {
-    items = items.filter((x) => x.id !== id);
-    localStorage.setItem("gcal_tracker_v2", JSON.stringify(items));
-    renderAll();
+    try {
+      await deleteDoc(doc(db, "workspaces", key, "items", id));
+    } catch (err) {
+      syncPill.textContent = `Delete Sync Failed: ${err.code || "error"}`;
+    }
   }
 }
 
@@ -249,7 +322,6 @@ function renderMiniCalendar() {
     if (cellStr === todayStr) cell.classList.add("today");
     else if (cellStr === selectedDateStr) cell.classList.add("selected");
 
-    // Activity dots for matching items
     const dayItems = items.filter((it) => activeCategories.has(it.category) && occursOnDate(it, cellStr));
     if (dayItems.length > 0) {
       const dots = document.createElement("div");
@@ -370,6 +442,12 @@ function renderAgenda() {
     const actions = document.createElement("div");
     actions.className = "item-actions";
 
+    const alarmBtn = document.createElement("button");
+    alarmBtn.className = "btn";
+    alarmBtn.title = "Add to Phone Calendar Alarm (works offline & when closed)";
+    alarmBtn.textContent = "Alarm";
+    alarmBtn.onclick = () => exportNativeAlarm(item, selectedDateStr);
+
     const editBtn = document.createElement("button");
     editBtn.className = "btn";
     editBtn.textContent = "Edit";
@@ -381,7 +459,7 @@ function renderAgenda() {
     delBtn.textContent = "Delete";
     delBtn.onclick = () => removeItem(item.id);
 
-    actions.append(editBtn, delBtn);
+    actions.append(alarmBtn, editBtn, delBtn);
     row.append(timeCol, body, actions);
     list.appendChild(row);
   });
@@ -473,6 +551,7 @@ document.getElementById("saveModalBtn").onclick = async () => {
     category: modalCategory,
     title,
     date,
+    day: DAYS_FULL[parseDateStr(date).getDay()],
     time,
     repeat,
     done: existing ? Boolean(existing.done) : false,
@@ -561,7 +640,7 @@ document.getElementById("notifBtn").onclick = async () => {
   alert(perm === "granted" ? "Browser reminders enabled!" : "Please allow notifications in browser settings.");
 };
 
-// Multi-Reminder Background Check (every 20s)
+// Multi-Reminder Check (every 20s while open)
 setInterval(() => {
   const now = new Date();
   const todayStr = toDateStr(now);
@@ -593,4 +672,5 @@ setInterval(() => {
   });
 }, 20000);
 
+renderAll();
 initCloud();
