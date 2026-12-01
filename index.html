@@ -5,207 +5,730 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>Daily Ops Tracker</title>
+  <meta name="theme-color" content="#1a73e8" />
+  <title>Daily Calendar & Tracker</title>
   <link rel="manifest" href="./manifest.json" />
   <style>
     :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-2: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --primary: #3b82f6;
-      --success: #10b981;
-      --warn: #f59e0b;
-      --danger: #ef4444;
-      --radius: 10px;
+      --bg: #f8fafd;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #dadce0;
+      --text: #1f1f1f;
+      --muted: #5f6368;
+      --primary: #1a73e8;
+      --primary-hover: #1557b0;
+      --primary-soft: #e8f0fe;
+      --event-color: #1a73e8;
+      --event-soft: #e8f0fe;
+      --task-color: #0b8043;
+      --task-soft: #e6f4ea;
+      --func-color: #8e24aa;
+      --func-soft: #f3e8fd;
+      --danger: #d93025;
+      --shadow: 0 1px 3px rgba(60, 64, 67, 0.15), 0 4px 8px rgba(60, 64, 67, 0.08);
+      --modal-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+      --radius: 14px;
     }
+
+    body.dark {
+      --bg: #131314;
+      --surface: #1e1f20;
+      --surface-alt: #282a2c;
+      --border: #3c4043;
+      --text: #e3e3e3;
+      --muted: #9aa0a6;
+      --primary: #8ab4f8;
+      --primary-hover: #aecbfa;
+      --primary-soft: rgba(138, 180, 248, 0.16);
+      --event-color: #8ab4f8;
+      --event-soft: rgba(138, 180, 248, 0.16);
+      --task-color: #81c995;
+      --task-soft: rgba(129, 201, 149, 0.16);
+      --func-color: #d7aefb;
+      --func-soft: rgba(215, 174, 251, 0.16);
+      --danger: #f28b82;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      --modal-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
+    }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: "Google Sans", Roboto, system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 1rem;
-      max-width: 720px;
-      margin-inline: auto;
+      transition: background 0.2s, color 0.2s;
     }
-    header {
+
+    /* Top Google Calendar Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.65rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-right: 0.4rem;
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    body.dark .brand-icon { color: #131314; }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 0.45rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--surface-alt); }
+    .btn-icon {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      justify-content: center;
+      border-radius: 50%;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    body.dark .btn-primary { color: #131314; }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .month-title {
+      font-size: 1.15rem;
+      font-weight: 500;
+      min-width: 145px;
+    }
+
+    .status-pill {
+      font-size: 0.78rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .status-pill.synced {
+      color: var(--task-color);
+      background: var(--task-soft);
+      border-color: transparent;
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 1.25rem;
+      max-width: 1180px;
+      margin: 1.25rem auto;
+      padding: 0 1rem 4rem;
+    }
+    @media (max-width: 840px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        margin-top: 0.75rem;
+      }
+    }
+
+    /* Left Sidebar: Create Button + Mini Calendar + Filters */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .create-fab {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 0.8rem 1.35rem;
+      border-radius: 16px;
+      font-size: 0.98rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      width: fit-content;
+      transition: transform 0.1s, box-shadow 0.15s;
+    }
+    .create-fab:hover {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+    }
+    .plus-badge {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+      line-height: 1;
+    }
+    body.dark .plus-badge { color: #131314; }
+
+    .card-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+
+    /* Mini Calendar */
+    .cal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.65rem;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+    .cal-weekdays, .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      gap: 2px;
+    }
+    .cal-weekdays span {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-weight: 600;
+      padding-bottom: 0.35rem;
+    }
+    .cal-day {
+      aspect-ratio: 1;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      border-radius: 50%;
+      font-size: 0.82rem;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 0;
+    }
+    .cal-day:hover { background: var(--surface-alt); }
+    .cal-day.other-month { color: var(--muted); opacity: 0.45; }
+    .cal-day.selected {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 700;
+    }
+    .cal-day.today {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+    }
+    body.dark .cal-day.today { color: #131314; }
+    .cal-dots {
+      display: flex;
+      gap: 2px;
+      position: absolute;
+      bottom: 3px;
+    }
+    .cal-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+    }
+
+    /* Sidebar Category Checkboxes */
+    .filter-group { display: flex; flex-direction: column; gap: 0.55rem; }
+    .filter-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .check-row input { width: 16px; height: 16px; cursor: pointer; }
+
+    /* Right Panel: Google Calendar Day Agenda */
+    .agenda-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      min-height: 520px;
+      display: flex;
+      flex-direction: column;
+    }
+    .agenda-header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 0.5rem;
-      margin-bottom: 1rem;
+      gap: 0.75rem;
     }
-    h1 { font-size: 1.35rem; margin: 0; }
-    .status-pill {
-      font-size: 0.78rem;
-      padding: 0.25rem 0.65rem;
-      border-radius: 999px;
-      background: var(--surface);
+    .selected-date-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+    .date-badge-big {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .date-badge-big small { font-size: 0.68rem; text-transform: uppercase; }
+    .date-badge-big span { font-size: 1.2rem; }
+    .agenda-title h2 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+    .agenda-title p { margin: 0.15rem 0 0; font-size: 0.83rem; color: var(--muted); }
+
+    .agenda-list {
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      flex: 1;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 3.5rem 1rem;
       color: var(--muted);
-      border: 1px solid var(--surface-2);
     }
-    .panel {
+    .empty-state p { margin: 0.4rem 0 1rem; font-size: 0.95rem; }
+
+    /* Agenda Item Card */
+    .agenda-item {
+      display: grid;
+      grid-template-columns: 78px 1fr auto;
+      align-items: center;
+      gap: 0.85rem;
+      padding: 0.8rem 1rem;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      border-left-width: 5px;
       background: var(--surface);
-      padding: 1rem;
-      border-radius: var(--radius);
-      margin-bottom: 1rem;
-      border: 1px solid var(--surface-2);
+      transition: transform 0.1s, background 0.15s;
     }
-    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.65rem; }
-    input, select, button {
+    .agenda-item:hover { background: var(--surface-alt); }
+    .agenda-item.type-Event { border-left-color: var(--event-color); }
+    .agenda-item.type-Task { border-left-color: var(--task-color); }
+    .agenda-item.type-Function { border-left-color: var(--func-color); }
+    .agenda-item.completed { opacity: 0.62; }
+    .agenda-item.completed .item-title { text-decoration: line-through; }
+
+    .time-col {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .item-body {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+    .item-check {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      cursor: pointer;
+      accent-color: var(--task-color);
+    }
+    .item-title {
+      font-size: 0.98rem;
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .item-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.35rem;
+    }
+    .tag {
+      font-size: 0.74rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      font-weight: 500;
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+    .tag.Event { background: var(--event-soft); color: var(--event-color); }
+    .tag.Task { background: var(--task-soft); color: var(--task-color); }
+    .tag.Function { background: var(--func-soft); color: var(--func-color); }
+
+    .item-actions {
+      display: flex;
+      gap: 0.35rem;
+    }
+    @media (max-width: 560px) {
+      .agenda-item {
+        grid-template-columns: 1fr auto;
+      }
+      .time-col { grid-column: 1 / -1; margin-bottom: -0.45rem; }
+    }
+
+    /* Modal / Drawer for Creating & Editing */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.48);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      color: var(--text);
+      width: 100%;
+      max-width: 470px;
+      border-radius: 18px;
+      box-shadow: var(--modal-shadow);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      animation: popIn 0.16s ease-out;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .modal-head {
+      padding: 0.9rem 1.25rem;
+      background: var(--surface-alt);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-head h3 { margin: 0; font-size: 1.02rem; }
+    .modal-body {
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.95rem;
+      max-height: 78vh;
+      overflow-y: auto;
+    }
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .field input[type="text"],
+    .field input[type="date"],
+    .field input[type="time"],
+    .field select {
+      width: 100%;
       padding: 0.6rem 0.75rem;
-      border-radius: 8px;
-      border: 1px solid var(--surface-2);
+      border-radius: 10px;
+      border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
       font-size: 0.95rem;
     }
-    input[type="text"] { flex: 1 1 220px; }
-    button {
-      background: var(--primary);
-      border: none;
+    .type-segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.45rem;
+    }
+    .seg-btn {
+      padding: 0.55rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
       font-weight: 600;
+      font-size: 0.88rem;
       cursor: pointer;
     }
-    button:hover { opacity: 0.92; }
-    .btn-secondary { background: var(--surface-2); }
-    .btn-success { background: var(--success); color: #042f2e; }
-    .btn-warn { background: var(--warn); color: #1c1917; }
-    .btn-danger { background: var(--danger); }
-    .chip-list { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.4rem; }
+    .seg-btn.active[data-type="Event"] {
+      background: var(--event-soft);
+      border-color: var(--event-color);
+      color: var(--event-color);
+    }
+    .seg-btn.active[data-type="Task"] {
+      background: var(--task-soft);
+      border-color: var(--task-color);
+      color: var(--task-color);
+    }
+    .seg-btn.active[data-type="Function"] {
+      background: var(--func-soft);
+      border-color: var(--func-color);
+      color: var(--func-color);
+    }
+    .inline-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.45rem;
+    }
     .chip {
-      background: var(--surface-2);
-      font-size: 0.8rem;
-      padding: 0.25rem 0.55rem;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.25rem 0.6rem;
       border-radius: 999px;
       display: inline-flex;
       align-items: center;
       gap: 0.35rem;
     }
     .chip button {
+      border: none;
       background: transparent;
-      padding: 0 0.2rem;
-      font-size: 0.85rem;
-      color: var(--danger);
-    }
-    .filters { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1rem; }
-    .filters button.active { background: var(--primary); }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--surface-2);
-      border-radius: var(--radius);
-      padding: 0.85rem 1rem;
-      margin-bottom: 0.75rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.6rem;
-    }
-    .card-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 0.75rem;
-    }
-    .card-main { display: flex; align-items: flex-start; gap: 0.65rem; flex: 1; }
-    .card-main input[type="checkbox"] {
-      width: 1.15rem;
-      height: 1.15rem;
-      margin-top: 0.2rem;
-      accent-color: var(--success);
-      cursor: pointer;
-    }
-    .done .title { text-decoration: line-through; color: var(--muted); }
-    .badge {
-      font-size: 0.72rem;
+      color: inherit;
       font-weight: 700;
-      text-transform: uppercase;
-      padding: 0.15rem 0.5rem;
-      border-radius: 6px;
-      margin-right: 0.4rem;
+      cursor: pointer;
+      padding: 0;
     }
-    .badge-Task { background: #1d4ed8; }
-    .badge-Event { background: #7e22ce; }
-    .badge-Function { background: #0f766e; }
-    .meta { font-size: 0.84rem; color: var(--muted); margin-top: 0.25rem; }
-    .actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-    .actions button { padding: 0.35rem 0.6rem; font-size: 0.82rem; }
-    .edit-box {
+    .modal-foot {
+      padding: 0.85rem 1.25rem;
+      border-top: 1px solid var(--border);
       display: flex;
+      justify-content: flex-end;
       gap: 0.5rem;
-      flex-wrap: wrap;
-      padding-top: 0.5rem;
-      border-top: 1px solid var(--surface-2);
     }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Daily Tracker</h1>
-    <span class="status-pill" id="syncStatus">Local Mode</span>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-icon" id="todayIconNum">1</div>
+        <span>Calendar</span>
+      </div>
+      <button class="btn" id="todayBtn">Today</button>
+      <button class="btn btn-icon" id="prevDayBtn" title="Previous day" aria-label="Previous day">‹</button>
+      <button class="btn btn-icon" id="nextDayBtn" title="Next day" aria-label="Next day">›</button>
+      <span class="month-title" id="headerMonthLabel">December 2026</span>
+    </div>
+
+    <div class="topbar-right">
+      <span class="status-pill" id="syncPill" title="Click to configure Sync Key">Local Mode</span>
+      <button class="btn" id="notifBtn">🔔 Alerts</button>
+      <button class="btn btn-icon" id="themeBtn" title="Toggle Dark/Light Theme" aria-label="Toggle theme">🌙</button>
+    </div>
   </header>
 
-  <!-- Device Sync Key Bar -->
-  <section class="panel">
-    <div class="row" style="margin-bottom: 0;">
-      <input type="text" id="syncKeyInput" maxlength="64" placeholder="Enter shared Sync Key (same on laptop & mobile)" />
-      <button class="btn-secondary" id="saveSyncKeyBtn">Connect Sync</button>
-      <button class="btn-secondary" id="enableNotifBtn">Enable Alerts</button>
-    </div>
-  </section>
+  <!-- Main Google Calendar Layout -->
+  <div class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <button class="create-fab" id="openCreateBtn">
+        <span class="plus-badge">+</span>
+        <span>Create</span>
+      </button>
 
-  <!-- Add Task / Event / Function Form -->
-  <section class="panel">
-    <div class="row">
-      <select id="itemCategory" aria-label="Category">
-        <option value="Task">Task</option>
-        <option value="Event">Event</option>
-        <option value="Function">Function</option>
-      </select>
-      <input type="text" id="itemTitle" maxlength="120" placeholder="Add task, event, or function..." />
-    </div>
-    <div class="row">
-      <select id="itemDay" aria-label="Day">
-        <option value="Monday">Monday</option>
-        <option value="Tuesday">Tuesday</option>
-        <option value="Wednesday">Wednesday</option>
-        <option value="Thursday">Thursday</option>
-        <option value="Friday">Friday</option>
-        <option value="Saturday">Saturday</option>
-        <option value="Sunday">Sunday</option>
-      </select>
-      <input type="time" id="itemTime" aria-label="Time" />
-      <select id="reminderOffset" aria-label="Reminder Offset">
-        <option value="0">At exact time</option>
-        <option value="5">5 mins before</option>
-        <option value="15">15 mins before</option>
-        <option value="30">30 mins before</option>
-        <option value="60">1 hour before</option>
-        <option value="1440">1 day before</option>
-      </select>
-      <button type="button" class="btn-secondary" id="addReminderChipBtn">+ Reminder</button>
-    </div>
-    <div class="chip-list" id="draftReminders"></div>
-    <div class="row" style="margin-top: 0.75rem; margin-bottom: 0;">
-      <button type="button" id="addItemBtn" style="width: 100%;">Add to Checklist</button>
-    </div>
-  </section>
+      <!-- Monthly Mini Calendar -->
+      <div class="card-box">
+        <div class="cal-header">
+          <span id="miniCalMonth">December 2026</span>
+          <div>
+            <button class="btn btn-icon" id="prevMonthBtn" aria-label="Previous month">‹</button>
+            <button class="btn btn-icon" id="nextMonthBtn" aria-label="Next month">›</button>
+          </div>
+        </div>
+        <div class="cal-weekdays">
+          <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+        </div>
+        <div class="cal-grid" id="miniCalGrid"></div>
+      </div>
 
-  <!-- Filter Bar -->
-  <div class="filters" id="filterBar">
-    <button class="btn-secondary active" data-filter="All">All</button>
-    <button class="btn-secondary" data-filter="Task">Tasks</button>
-    <button class="btn-secondary" data-filter="Event">Events</button>
-    <button class="btn-secondary" data-filter="Function">Functions</button>
-    <button class="btn-secondary" data-filter="Pending">Pending</button>
-    <button class="btn-secondary" data-filter="Done">Completed</button>
+      <!-- Category Filters -->
+      <div class="card-box filter-group">
+        <div class="filter-title">My Calendars</div>
+        <label class="check-row">
+          <input type="checkbox" data-cat="Event" checked style="accent-color: var(--event-color);" />
+          <span>Events</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" data-cat="Task" checked style="accent-color: var(--task-color);" />
+          <span>Tasks</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" data-cat="Function" checked style="accent-color: var(--func-color);" />
+          <span>Functions</span>
+        </label>
+      </div>
+    </aside>
+
+    <!-- Right Day Schedule Canvas -->
+    <main class="agenda-panel">
+      <div class="agenda-header">
+        <div class="selected-date-wrap">
+          <div class="date-badge-big">
+            <small id="agendaDayShort">TUE</small>
+            <span id="agendaDayNum">1</span>
+          </div>
+          <div class="agenda-title">
+            <h2 id="agendaFullDate">December 1, 2026</h2>
+            <p id="agendaSummary">0 items scheduled</p>
+          </div>
+        </div>
+        <button class="btn btn-primary" id="quickAddDateBtn">+ Add to Day</button>
+      </div>
+
+      <div class="agenda-list" id="agendaList"></div>
+    </main>
   </div>
 
-  <!-- Checklist Feed -->
-  <main id="checklistContainer"></main>
+  <!-- Guided Create / Edit Modal -->
+  <div class="modal-backdrop" id="itemModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="modalTitle">Schedule New Item</h3>
+        <button class="btn btn-icon" id="closeModalBtn" aria-label="Close">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Step 1: Select Date -->
+        <div class="field">
+          <label for="fDate">1. Select Date</label>
+          <input type="date" id="fDate" />
+        </div>
+
+        <!-- Step 2: Select Event or Task -->
+        <div class="field">
+          <label>2. Type</label>
+          <div class="type-segmented" id="typeSelector">
+            <button type="button" class="seg-btn active" data-type="Event">Event</button>
+            <button type="button" class="seg-btn" data-type="Task">Task</button>
+            <button type="button" class="seg-btn" data-type="Function">Function</button>
+          </div>
+        </div>
+
+        <!-- Step 3: Title & Time -->
+        <div class="field">
+          <label for="fTitle">3. Title & Time</label>
+          <div class="inline-row">
+            <input type="text" id="fTitle" maxlength="120" placeholder="Add title (e.g., Team Sync, Study Block)..." style="flex: 2;" />
+            <input type="time" id="fTime" style="flex: 1;" />
+          </div>
+        </div>
+
+        <!-- Step 4: Ask for Reminder -->
+        <div class="field">
+          <label for="fRemSelect">4. Reminders (optional — add one or more)</label>
+          <div class="inline-row">
+            <select id="fRemSelect">
+              <option value="0">At exact time</option>
+              <option value="5">5 minutes before</option>
+              <option value="15">15 minutes before</option>
+              <option value="30">30 minutes before</option>
+              <option value="60">1 hour before</option>
+              <option value="1440">1 day before</option>
+            </select>
+            <button type="button" class="btn" id="addRemBtn">+ Add</button>
+          </div>
+          <div class="chip-row" id="modalRemChips"></div>
+        </div>
+
+        <!-- Step 5: Ask for Repetition -->
+        <div class="field">
+          <label for="fRepeat">5. Repetition</label>
+          <select id="fRepeat">
+            <option value="none">Does not repeat</option>
+            <option value="daily">Daily</option>
+            <option value="weekdays">Every weekday (Mon – Fri)</option>
+            <option value="weekly">Weekly (same day each week)</option>
+            <option value="monthly">Monthly (same date each month)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button type="button" class="btn" id="cancelModalBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="saveModalBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sync Key Modal -->
+  <div class="modal-backdrop" id="syncModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3>Cross-Device Sync Key</h3>
+        <button class="btn btn-icon" id="closeSyncModalBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="syncKeyField">Enter the exact same key on your laptop and phone (min 8 chars)</label>
+          <input type="text" id="syncKeyField" maxlength="64" placeholder="e.g., MyCalendar2026" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="cancelSyncBtn">Close</button>
+        <button type="button" class="btn btn-primary" id="applySyncBtn">Connect Sync</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="./app.js"></script>
 </body>
