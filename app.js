@@ -83,10 +83,17 @@ if (localStorage.getItem("gcal_theme") === "dark") {
 }
 document.getElementById("todayIconNum").textContent = new Date().getDate();
 
+function syncThemeColor(isDark) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", isDark ? "#1e1f20" : "#ffffff");
+}
+syncThemeColor(document.body.classList.contains("dark"));
+
 document.getElementById("themeBtn").onclick = () => {
   const isDark = document.body.classList.toggle("dark");
   localStorage.setItem("gcal_theme", isDark ? "dark" : "light");
   document.getElementById("themeBtn").textContent = isDark ? "☀️" : "🌙";
+  syncThemeColor(isDark);
 };
 
 // Check if an item occurs on a target YYYY-MM-DD date
